@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LabPulse · Soporte</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6fa;color:#14283f;font:16px/1.5 system-ui}
+header{background:#10253c;color:white;padding:18px 6%;display:flex;align-items:center;gap:12px}
+header b{font-size:22px}header span{margin-left:auto;color:#90e2cf;font-size:14px}
+main{max-width:1140px;margin:auto;padding:32px 24px}
+h1{letter-spacing:-1.4px;font-size:34px;margin:0 0 22px}
+h2{font-size:19px;margin:0 0 18px}
+section,article,form,dialog{padding:21px;background:white;border:1px solid #dce5ef;border-radius:15px}
+#stats,.layout,.row{display:flex;gap:14px}
+#stats section{flex:1;color:#52657b;border-top:4px solid #3280db}
+#stats section:nth-child(2){border-color:#eb854f}
+#stats section:last-child{border-color:#10a88e}
+strong{display:block;font-size:32px;color:#14283f}
+.layout{margin-top:24px;align-items:start}
+aside{width:32%}.queue{flex:1;min-width:0}
+input,select,button,textarea{font:inherit;border-radius:9px;padding:10px;border:1px solid #c7d4e1;background:white;color:inherit;max-width:100%}
+label{font-weight:600;font-size:14px;display:block}
+label>*{width:100%;margin:5px 0 16px;font-weight:400;font-size:16px}
+button{background:#086c63;color:white;cursor:pointer;border:0;padding:10px 16px;font-weight:600}
+button:hover{background:#08534d}
+form button{width:100%}
+.row{align-items:center;justify-content:space-between;flex-wrap:wrap}
+.row input{flex:1;min-width:130px}
+article{margin-top:13px;overflow-wrap:anywhere}
+article p{margin:12px 0}
+small{color:#52657b}em{font:600 13px system-ui;padding:5px 12px;border-radius:20px;background:#eaf2ff;color:#1a509f}
+.Alta{background:#ffede3;color:#9a3b09}.done{background:#dbf7ee;color:#086c63}
+dialog{padding:0;width:410px}dialog::backdrop{background:#10253c88}
+#cancel{background:#edf2f6;color:#203851}
+#alert{color:#a52d1b}
+@media(max-width:760px){.layout{display:block}aside{width:auto;margin-bottom:20px}
+main{padding:16px}#stats{gap:5px}#stats section{padding:9px;font-size:12px}h1{font-size:27px}}
+</style>
+<header><svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true"><path d="M1 17H10L16 4L23 28L28 17H37" fill="none" stroke="#64ecd2" stroke-width="4" stroke-linejoin="round"/></svg><b>LabPulse</b><span>Soporte técnico</span></header>
+<main>
+<h1>Incidencias del laboratorio</h1>
+<div id="stats" aria-live="polite">
+<section>Pendientes<strong id="openCount">–</strong></section>
+<section>Prioridad alta<strong id="high">–</strong></section>
+<section>Resueltas<strong id="closed">–</strong></section>
+</div>
+<div id="alert" role="alert"></div>
+<div class="layout">
+<aside><form id="create">
+<h2>Nueva incidencia</h2>
+<label>Equipo<input name="asset" required pattern="[A-Za-z0-9\-]{2,24}" placeholder="PC-08" title="Letras, números y guiones"></label>
+<label>Problema<textarea rows="3" name="problem" required minlength="5" maxlength="160" placeholder="Describe la falla"></textarea></label>
+<label>Prioridad<select name="priority"><option>Alta</option><option selected>Media</option><option>Baja</option></select></label>
+<button>Registrar incidencia</button>
+</form></aside>
+<div class="queue">
+<div class="row"><input id="search" type="search" aria-label="Buscar" placeholder="Buscar equipo, falla o solución">
+<select id="filter" aria-label="Estado"><option>Todas</option><option>Pendientes</option><option>Resueltas</option></select></div>
+<div id="list"></div></div></div>
+</main>
+<dialog id="modal"><form id="finish"><h2>Resolver incidencia</h2>
+<label>Solución aplicada<textarea name="solution" required minlength="5" maxlength="200"></textarea></label>
+<div class="row"><button type="button" id="cancel">Cancelar</button><button>Guardar solución</button></div></form></dialog>
+<script>
+const $ = id => document.getElementById(id)
+let data = [], selected
+function element(tag, text, style='') {
+  const node = document.createElement(tag)
+  node.className = style
+  node.textContent = text
+  return node
+}
+function render() {
+  const pending = data.filter(t => !t.resolved)
+  $('openCount').textContent = pending.length
+  $('high').textContent = pending.filter(t => t.priority === 'Alta').length
+  $('closed').textContent = data.length - pending.length
+  const list = $('list')
+  list.replaceChildren()
+  for (const t of data) {
+    const state = t.resolved ? 'Resueltas' : 'Pendientes'
+    if (!['Todas', state].includes($('filter').value)) continue
+    const text = [t.asset,t.problem,t.solution].join(' ').toLowerCase()
+    if (!text.includes($('search').value.toLowerCase().trim())) continue
+    const card = element('article','')
+    const title = element('div','','row')
+    title.append(element('b',t.asset+' · #'+t.id),
+      element('em',t.resolved ? 'Resuelta' : t.priority, t.resolved ? 'done' : t.priority))
+    const footer = element('div','','row')
+    footer.append(element('small',t.created+' UTC · Reportes del equipo: '+t.reports))
+    if (!t.resolved) {
+      const button = element('button','Resolver')
+      button.onclick = () => {
+        selected = t.id
+        $('finish').reset()
+        $('modal').showModal()
+      }
+      footer.append(button)
+    }
+    card.append(title,element('p',t.problem))
+    if (t.resolved) card.append(element('p','Solución: '+t.solution))
+    card.append(footer)
+    list.append(card)
+  }
+  if (!list.children.length) list.append(element('article',data.length ? 'Sin coincidencias.' : 'Registra la primera incidencia para comenzar.'))
+}
+async function refresh() {
+  try {
+    const res = await fetch('/api/tickets')
+    if (!res.ok) throw Error()
+    data = await res.json()
+    render()
+  } catch { $('alert').textContent = 'No se pudo cargar el tablero. Recarga la página.' }
+}
+async function save(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  const creating = form.id === 'create'
+  const body = Object.fromEntries(new FormData(form))
+  if (creating) body.asset = body.asset.toUpperCase()
+  const button = event.submitter
+  button.disabled = true
+  $('alert').textContent = ''
+  try {
+    const path = creating ? '' : '/'+selected+'/resolve'
+    const res = await fetch('/api/tickets'+path, {
+      method: creating ? 'POST' : 'PATCH',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+    })
+    if (!res.ok) throw Error(res.status===409 ? 'Ya se resolvió la incidencia.' : 'Verifica el código y escribe al menos cinco caracteres útiles.')
+    form.reset()
+    $('filter').selectedIndex = 0
+    $('search').value = ''
+  } catch (err) { $('alert').textContent = err.message }
+  finally {
+    $('modal').close()
+    button.disabled = false
+    await refresh()
+  }
+}
+$('create').onsubmit = $('finish').onsubmit = save
+$('cancel').onclick = () => $('modal').close()
+$('filter').onchange = $('search').oninput = render
+refresh()
+</script>
+</html>
